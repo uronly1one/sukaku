@@ -2,9 +2,7 @@
 const CACHE = 'sukaku-v1.1';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest',
-  'vendor/supabase.js',
-  'fonts/pj-400.woff2', 'fonts/pj-600.woff2', 'fonts/pj-700.woff2', 'fonts/pj-800.woff2',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'
+  'supabase.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
 ];
 
 self.addEventListener('install', e => {

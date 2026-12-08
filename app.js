@@ -619,7 +619,7 @@ async function notify(title, body, tag) {
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) reg.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200] });
+      if (reg) reg.showNotification(title, { body, tag, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [200, 100, 200] });
       else new Notification(title, { body, tag });
     } catch (e) {}
   }
