@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>sukaku</title>
+<meta name="description" content="sukaku — tugas harian dan bulanan sekaligus pengingat.">
+<meta name="theme-color" content="#141518">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="sukaku">
+<meta name="format-detection" content="telephone=no">
+<style>html,body{margin:0;background:#141518}</style>
+<script>
+/* tema lebih awal supaya tidak berkedip */
+try{var p=JSON.parse(localStorage.getItem('sk_prefs')||'{}');var t=p.theme||'auto';
+var dk=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+document.documentElement.dataset.theme=dk?'dark':'light';}catch(e){}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="splash" aria-hidden="true">
+  <div class="sp-in">
+    <svg class="sp-mark" viewBox="0 0 64 64" width="64" height="64">
+      <circle cx="32" cy="32" r="30" fill="#f9d9c4"/>
+      <path d="M19 33l9 9 17-19" fill="none" stroke="#141518" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="sp-word"><span>s</span><span>u</span><span>k</span><span>a</span><span>k</span><span>u</span></div>
+  </div>
+</div>
+
+<div id="app">
+  <header id="hdr"></header>
+  <main id="view"></main>
+  <nav id="dock"></nav>
+</div>
+<div id="ov"></div>
+<div id="toast"></div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

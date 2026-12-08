@@ -1,0 +1,7 @@
+SUKAKU v1.1 — tanpa login, offline penuh, sinkron opsional
+
+1. Supabase > SQL Editor > jalankan isi supabase.sql (aman dijalankan ulang).
+2. config.js sudah berisi URL + anon key project sukaku.
+3. Upload SEMUA isi zip ke repo GitHub "sukaku" (timpa file lama).
+4. Di app: Pengaturan > Sinkron ke cloud > "Buat kode baru". Simpan kodenya.
+   HP lain: Pengaturan > Sinkron ke cloud > masukkan kode > Pulihkan.
