@@ -2,8 +2,10 @@
 (() => {
 'use strict';
 
-const VERSION = '1.1';
+const VERSION = '1.3';
 const CHANGELOG = [
+  { v: '1.3', d: '24 Des 2026', t: 'Peningkatan fitur' },
+  { v: '1.2', d: '20 Des 2026', t: 'Peningkatan fitur' },
   { v: '1.1', d: '8 Des 2026', t: 'Peningkatan fitur' },
   { v: '1.0', d: '8 Des 2026', t: 'Peluncuran perdana' }
 ];
@@ -68,8 +70,7 @@ const remindLabel = r => (REMINDS.find(x => x[0] === r) || REMINDS[0])[1];
 
 const prefs = Object.assign({ theme: 'auto', notif: false }, LS.get('sk_prefs', {}));
 let tasks = LS.get('sk_tasks', []);
-let lastPull = LS.get('sk_lastpull', '');
-let lastSync = LS.get('sk_lastsync', '');
+['sk_code', 'sk_lastpull', 'sk_lastsync'].forEach(k => LS.del(k)); // sisa versi sinkron lama
 let fired = LS.get('sk_fired', {});
 const now0 = new Date();
 const S = {
@@ -113,7 +114,7 @@ const byTime = (a, b) => {
 const occList = d => tasks.filter(t => occurs(t, d)).map(t => ({ t, d, done: t.done_dates.includes(d) })).sort(byTime);
 const daysOfMonth = (y, m) => Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => `${y}-${pad(m + 1)}-${pad(i + 1)}`);
 const timeRange = t => t.start ? (t.end ? `${t.start} – ${t.end}` : t.start) : 'Seharian';
-const touch = t => { t.updated = Date.now(); t.dirty = true; saveTasks(); syncSoon(); };
+const touch = t => { t.updated = Date.now(); t.dirty = true; saveTasks(); };
 
 function toggleDone(id, d) {
   const t = getTask(id); if (!t) return;
@@ -191,6 +192,37 @@ function card(o, timeline) {
 }
 const emptyBox = (m, s) => `<div class="empty">${I.empty}<div>${m}</div>${s ? `<small>${s}</small>` : ''}</div>`;
 
+/* ---------- Kalender Hijriyah (acuan Kalender Hijriah Indonesia Kemenag RI) ---------- */
+const HM = ['Muharram', 'Safar', 'Rabiul Awal', 'Rabiul Akhir', 'Jumadil Awal', 'Jumadil Akhir', 'Rajab', "Sya'ban", 'Ramadan', 'Syawal', "Dzulqa'dah", 'Dzulhijjah'];
+const dnum = s => Math.floor(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000);
+const fromDn = n => { const d = new Date(n * 86400000); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+/* awal bulan resmi: [tahun H, bulan (0 = Muharram), tanggal Masehi] — Kalender Hijriah Indonesia 2026, Kemenag RI */
+const HK = [[1447, 6, '2025-12-21'], [1447, 7, '2026-01-20'], [1447, 8, '2026-02-19'], [1447, 9, '2026-03-21'], [1447, 10, '2026-04-19'],
+  [1447, 11, '2026-05-18'], [1448, 0, '2026-06-16'], [1448, 1, '2026-07-16'], [1448, 2, '2026-08-14'], [1448, 3, '2026-09-13'],
+  [1448, 4, '2026-10-12'], [1448, 5, '2026-11-11'], [1448, 6, '2026-12-10']];
+const MON = 29.530588853, hIdx = (y, m) => y * 12 + m, HS = {};
+HK.forEach(([y, m, s]) => { HS[hIdx(y, m)] = dnum(s); });
+const HFIRST = hIdx(1447, 6), HLAST = hIdx(1448, 6);
+const hKnown = n => n >= HFIRST && n <= HLAST;
+function hStart(n) {
+  if (HS[n] !== undefined) return HS[n];
+  if (n > HLAST) return HS[HLAST] + Math.ceil((n - HLAST) * MON - 0.3);   // perkiraan di luar data Kemenag
+  return HS[HFIRST] - Math.ceil((HFIRST - n) * MON - 0.3);
+}
+function hijriOf(s) {
+  const dn = dnum(s);
+  let n = HFIRST + Math.floor((dn - HS[HFIRST]) / MON);
+  while (hStart(n) > dn) n--;
+  while (hStart(n + 1) <= dn) n++;
+  return { n, y: Math.floor(n / 12), m: n % 12, d: dn - hStart(n) + 1 };
+}
+function hCells(n) {
+  const fs = fromDn(hStart(n)), lead = (pd(fs).getDay() + 6) % 7, st = hStart(n) - lead;
+  return Array.from({ length: 42 }, (_, i) => fromDn(st + i));
+}
+const inHMonth = (d, n) => { const x = dnum(d); return x >= hStart(n) && x < hStart(n + 1); };
+const mY = d => `${MONTHS[pd(d).getMonth()].slice(0, 3)} ${pd(d).getFullYear()}`;
+
 /* ---------- Beranda ---------- */
 function gridCells(y, m) {
   const first = new Date(y, m, 1, 12);
@@ -198,6 +230,12 @@ function gridCells(y, m) {
   const start = new Date(y, m, 1 - lead, 12);
   return Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return ds(d); });
 }
+const curCells = () => S.cal === 'H' ? hCells(S.hn) : gridCells(S.my, S.mm);
+const isOther = d => S.cal === 'H' ? !inHMonth(d, S.hn) : (+d.slice(5, 7) - 1 !== S.mm || +d.slice(0, 4) !== S.my);
+const cellNum = d => S.cal === 'H' ? hijriOf(d).d : +d.slice(8);
+function setMonthFor(d) { const dt = pd(d); S.my = dt.getFullYear(); S.mm = dt.getMonth(); S.hn = hijriOf(d).n; }
+S.cal = prefs.cal === 'H' ? 'H' : 'M';
+setMonthFor(S.sel);
 function selRow(cells) { const i = cells.indexOf(S.sel); return i < 0 ? 0 : Math.floor(i / 7); }
 
 function viewHome() {
@@ -205,53 +243,79 @@ function viewHome() {
   renderCal(); renderSheet();
 }
 function renderCal() {
-  const cells = gridCells(S.my, S.mm), td = todayS(), sr = selRow(cells);
+  const cells = curCells(), td = todayS(), sr = selRow(cells), H = S.cal === 'H';
   let rows = '';
   for (let r = 0; r < 6; r++) {
     let c = '';
     for (let k = 0; k < 7; k++) {
       const d = cells[r * 7 + k], has = tasks.some(t => occurs(t, d));
-      c += `<button class="dy ${+d.slice(5, 7) - 1 !== S.mm ? 'oth' : ''} ${d === td ? 'td' : ''} ${d === S.sel ? 'sl' : ''}" data-act="sel" data-d="${d}"><b>${+d.slice(8)}</b>${has ? '<i class="dot"></i>' : ''}</button>`;
+      c += `<button class="dy ${isOther(d) ? 'oth' : ''} ${d === td ? 'td' : ''} ${d === S.sel ? 'sl' : ''}" data-act="sel" data-d="${d}"><b>${cellNum(d)}</b>${has ? '<i class="dot"></i>' : ''}</button>`;
     }
     rows += `<div class="wk ${S.collapsed && r !== sr ? 'off' : ''}" data-r="${r}">${c}</div>`;
   }
-  $('#cal').innerHTML = `<div class="mrow"><h1>${MONTHS[S.mm]}<small>${S.my}</small></h1>
+  let title, sub;
+  if (H) {
+    const y = Math.floor(S.hn / 12), m = S.hn % 12, a = fromDn(hStart(S.hn)), z = fromDn(hStart(S.hn + 1) - 1);
+    title = `${HM[m]}<small>${y} H</small>`;
+    sub = (mY(a) === mY(z) ? mY(a) : `${mY(a)} – ${mY(z)}`) + (hKnown(S.hn) ? '' : ' · perkiraan');
+  } else {
+    const a = hijriOf(`${S.my}-${pad(S.mm + 1)}-01`), z = hijriOf(ds(new Date(S.my, S.mm + 1, 0, 12)));
+    title = `${MONTHS[S.mm]}<small>${S.my}</small>`;
+    sub = (a.n === z.n ? `${HM[a.m]} ${a.y} H` : a.y === z.y ? `${HM[a.m]} – ${HM[z.m]} ${z.y} H` : `${HM[a.m]} ${a.y} – ${HM[z.m]} ${z.y} H`)
+      + ((hKnown(a.n) && hKnown(z.n)) ? '' : ' · perkiraan');
+  }
+  $('#cal').innerHTML = `<div class="mrow"><div><h1>${title}</h1><div class="msub">${sub}</div></div>
     <div class="mnav"><button class="ibtn" data-act="cprev" aria-label="Sebelumnya">${I.left}</button><button class="ibtn" data-act="cnext" aria-label="Berikutnya">${I.right}</button></div></div>
+    <div class="cs" role="group" aria-label="Jenis kalender"><button class="${H ? '' : 'on'}" data-act="calmode" data-k="M">Masehi</button><button class="${H ? 'on' : ''}" data-act="calmode" data-k="H">Hijriyah</button></div>
     <div class="wd">${WD.map(w => `<span>${w}</span>`).join('')}</div>${rows}`;
 }
 function renderSheet() {
   const sh = $('#sheet'); if (!sh) return;
-  const list = occList(S.sel), td = todayS();
-  const label = S.sel === td ? 'Hari ini' : shortDate(S.sel);
+  const list = occList(S.sel), td = todayS(), h = hijriOf(S.sel), dt = pd(S.sel), H = S.cal === 'H';
+  const label = S.sel === td ? 'Hari ini' : H ? `${DAYS_SHORT[dt.getDay()]}, ${h.d} ${HM[h.m]}` : shortDate(S.sel);
+  const alt = H ? `${dt.getDate()} ${MONTHS[dt.getMonth()].slice(0, 3)} ${dt.getFullYear()}` : `${h.d} ${HM[h.m]} ${h.y} H`;
   const tl = S.collapsed;
   sh.innerHTML = `<div class="grip" data-act="grip"></div>
-    <div class="shead"><h2>${tl ? 'Terjadwal · ' : ''}${label}</h2><span>${list.length ? list.length + ' tugas' : ''}</span></div>
+    <div class="shead"><h2>${tl ? 'Terjadwal · ' : ''}${label}</h2><span>${alt}${list.length ? ' · ' + list.length + ' tugas' : ''}</span></div>
     ${list.length ? list.map(o => card(o, tl)).join('') : emptyBox('Tidak ada tugas', 'Ketuk + untuk menambah')}`;
 }
 function setCollapsed(v) {
   if (S.collapsed === v || S.tab !== 'home') return;
   S.collapsed = v;
-  const cells = gridCells(S.my, S.mm), sr = selRow(cells);
+  const sr = selRow(curCells());
   document.querySelectorAll('#cal .wk').forEach(w => w.classList.toggle('off', v && +w.dataset.r !== sr));
   renderSheet();
 }
 function selectDay(d) {
   S.sel = d;
-  const dt = pd(d);
-  if (dt.getMonth() !== S.mm || dt.getFullYear() !== S.my) { S.my = dt.getFullYear(); S.mm = dt.getMonth(); renderCal(); }
+  if (isOther(d)) { setMonthFor(d); renderCal(); }
   else {
     document.querySelectorAll('#cal .dy').forEach(b => b.classList.toggle('sl', b.dataset.d === d));
-    if (S.collapsed) { const sr = selRow(gridCells(S.my, S.mm)); document.querySelectorAll('#cal .wk').forEach(w => w.classList.toggle('off', +w.dataset.r !== sr)); }
+    if (S.collapsed) { const sr = selRow(curCells()); document.querySelectorAll('#cal .wk').forEach(w => w.classList.toggle('off', +w.dataset.r !== sr)); }
   }
   renderSheet();
 }
 function shift(dir) {
   if (S.collapsed) { selectDay(addDays(S.sel, 7 * dir)); return; }
-  let y = S.my, m = S.mm + dir;
-  if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; }
-  S.my = y; S.mm = m;
-  const td = pd(todayS());
-  S.sel = (td.getFullYear() === y && td.getMonth() === m) ? todayS() : `${y}-${pad(m + 1)}-01`;
+  const td = todayS();
+  if (S.cal === 'H') {
+    S.hn += dir;
+    S.sel = inHMonth(td, S.hn) ? td : fromDn(hStart(S.hn));
+    const dt = pd(S.sel); S.my = dt.getFullYear(); S.mm = dt.getMonth();
+  } else {
+    let y = S.my, m = S.mm + dir;
+    if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; }
+    S.my = y; S.mm = m;
+    const tdd = pd(td);
+    S.sel = (tdd.getFullYear() === y && tdd.getMonth() === m) ? td : `${y}-${pad(m + 1)}-01`;
+    S.hn = hijriOf(S.sel).n;
+  }
+  renderCal(); renderSheet();
+}
+function setCalMode(k) {
+  if (S.cal === k) return;
+  S.cal = k; prefs.cal = k; savePrefs();
+  setMonthFor(S.sel);
   renderCal(); renderSheet();
 }
 
@@ -346,17 +410,13 @@ const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platfo
 const canInstall = () => !isStandalone() && (!!deferredInstall || isIOS);
 
 function viewProfile() {
-  const on = !!sb;
-  const syncTxt = !cloudReady() ? 'Belum diatur di config.js' : on ? (lastSync ? 'Terakhir sinkron ' + new Date(lastSync).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum sinkron') : 'Simpan progres ke cloud (opsional)';
   $('#view').innerHTML = `<div class="page"><section class="top">
     <div class="big">Pengaturan</div><div class="sub">Semua tugas tersimpan di HP, bisa dipakai offline</div>
-    <div class="pill-s ${on ? 'on' : ''}"><i></i>${on ? 'Sinkron aktif' : 'Hanya di HP ini'}</div></section>
+    <div class="pill-s on"><i></i>Offline penuh</div></section>
     <section class="sheet">
     <div class="box" style="margin-top:20px">
-      ${on ? `<button class="row" data-act="sync">${I.sync}<div class="rt"><b>Sinkron sekarang</b><small>${syncTxt}</small></div></button>
-      <button class="row" data-act="showcode">${I.list2}<div class="rt"><b>Lihat kode sinkron</b></div></button>
-      <button class="row red" data-act="syncoff">${I.out}<div class="rt"><b>Matikan sinkron</b></div></button>`
-        : `<button class="row" data-act="syncsetup">${I.sync}<div class="rt"><b>Sinkron ke cloud</b><small>${syncTxt}</small></div></button>`}
+      <button class="row" data-act="export">${I.download}<div class="rt"><b>Cadangkan data</b><small>Unduh file cadangan tugas</small></div></button>
+      <label class="row" style="cursor:pointer">${I.sync}<div class="rt"><b>Pulihkan dari cadangan</b><small>Pilih file cadangan sukaku</small></div><input type="file" id="impf" accept=".json,application/json" hidden></label>
     </div>
     <div class="box">
       <div class="row">${I.moon}<div class="rt"><b>Tampilan</b></div>
@@ -460,7 +520,7 @@ function saveEditor(el) {
     tasks.push(t);
   }
   touch(t);
-  S.sel = date; const dt = pd(date); S.my = dt.getFullYear(); S.mm = dt.getMonth();
+  S.sel = date; setMonthFor(date);
   closeEl(el);
   if (S.tab !== 'home') S.tab = 'home';
   render(); refresh();
@@ -496,108 +556,46 @@ function maybeInstallPopup() {
     <button class="btn" data-act="install">Install Aplikasi</button>`, true);
 }
 
-/* ---------- Sinkron opsional ke Supabase (tanpa login) ---------- */
-const CFG = window.SUKAKU_CONFIG || {};
-const cloudReady = () => !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase);
-let code = LS.get('sk_code', '');
-let sb = null;
-function makeClient() {
-  sb = null;
-  try {
-    if (cloudReady() && code) {
-      const url = String(CFG.SUPABASE_URL).replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
-      sb = window.supabase.createClient(url, CFG.SUPABASE_ANON_KEY, {
-        global: { headers: { 'x-sync-code': code } },
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+/* ---------- cadangan data (file) ---------- */
+function exportData() {
+  const blob = new Blob([JSON.stringify({ app: 'sukaku', v: 1, tasks: tasks.filter(t => !t.deleted) })], { type: 'application/json' });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = `sukaku-cadangan-${todayS()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Cadangan diunduh', I.check);
+}
+function importData(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      if (!j || j.app !== 'sukaku' || !Array.isArray(j.tasks)) throw 0;
+      let n = 0;
+      j.tasks.forEach(x => {
+        if (!x || typeof x.id !== 'string' || typeof x.title !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.date)) return;
+        const nt = {
+          id: x.id, title: x.title.slice(0, 80), notes: String(x.notes || '').slice(0, 500), date: x.date,
+          start: /^\d{2}:\d{2}$/.test(x.start) ? x.start : '', end: /^\d{2}:\d{2}$/.test(x.end) ? x.end : '',
+          color: COLORS.includes(x.color) ? x.color : 'peach', repeat: REPS[x.repeat] ? x.repeat : 'none',
+          remind: REMINDS.some(m => m[0] === x.remind) ? x.remind : -1,
+          done_dates: Array.isArray(x.done_dates) ? x.done_dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) : [],
+          items: Array.isArray(x.items) ? x.items.filter(i => i && i.id && i.t).map(i => ({ id: String(i.id), t: String(i.t).slice(0, 80) })) : [],
+          checks: x.checks && typeof x.checks === 'object' ? x.checks : {}, deleted: false, updated: Date.now()
+        };
+        const i = tasks.findIndex(o => o.id === nt.id);
+        if (i < 0) tasks.push(nt); else tasks[i] = nt;
+        n++;
       });
-    }
-  } catch (e) { sb = null; }
-}
-makeClient();
-
-const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const genCode = () => { const a = new Uint32Array(20); crypto.getRandomValues(a); return [...a].map(n => ALPHA[n % ALPHA.length]).join(''); };
-const fmtCode = c => c.match(/.{1,5}/g).join('-');
-const normCode = v => String(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-function openSync() {
-  if (!cloudReady()) {
-    popup(`<div class="ico">${I.alert}</div><h3>Sinkron belum diatur</h3><p>Isi SUPABASE_URL dan SUPABASE_ANON_KEY di config.js. Sementara itu sukaku tetap jalan penuh offline di HP ini.</p><button class="btn" data-act="closeov">Mengerti</button>`);
-    return;
-  }
-  if (code) { showCode(); return; }
-  const el = popup(`<div class="ico">${I.sync}</div><h3>Sinkron ke cloud</h3>
-    <p>Opsional. Simpan progres ke Supabase dengan kode rahasia, tanpa akun. Tanpa ini sukaku tetap jalan penuh offline.</p>
-    <button class="btn" id="s-new">Buat kode baru</button>
-    <div class="fld" style="margin:16px 0 0"><label>Sudah punya kode?</label><input class="in" id="s-code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"></div>
-    <div class="err" id="s-err"></div><button class="btn ghost" id="s-res" style="margin-top:4px">Pulihkan dengan kode</button>`);
-  $('#s-new', el).onclick = () => { closeEl(el); enableSync(genCode(), true); };
-  $('#s-res', el).onclick = () => {
-    const c = normCode($('#s-code', el).value);
-    if (c.length !== 20) { $('#s-err', el).textContent = 'Kode harus 20 huruf/angka'; return; }
-    closeEl(el); enableSync(c, false);
+      saveTasks(); refresh(); if (S.tab === 'profile') render();
+      toast(`${n} tugas dipulihkan`, I.check);
+    } catch (e) { toast('File cadangan tidak valid', I.alert); }
   };
+  r.readAsText(file);
 }
-function enableSync(c, fresh) {
-  code = c; LS.set('sk_code', code); makeClient();
-  lastPull = ''; LS.del('sk_lastpull'); lastSync = ''; LS.del('sk_lastsync');
-  tasks.forEach(t => { t.dirty = true; });
-  saveTasks(); render();
-  sync(true).then(() => { if (fresh) showCode(true); });
-}
-function showCode(first) {
-  const el = popup(`<div class="ico">${I.sync}</div><h3>${first ? 'Sinkron aktif' : 'Kode sinkron'}</h3>
-    <p>Simpan kode ini baik-baik. Dengan kode ini tugasmu bisa dipulihkan di HP lain. Siapa pun yang punya kode bisa membuka tugasmu.</p>
-    <div class="vl"><div style="text-align:center"><b style="font-size:14.5px;letter-spacing:.4px;white-space:nowrap">${fmtCode(code)}</b></div></div>
-    <div class="bt2"><button class="btn ghost" id="c-cp">Salin kode</button><button class="btn" data-act="closeov">Selesai</button></div>`);
-  $('#c-cp', el).onclick = async () => {
-    try { await navigator.clipboard.writeText(fmtCode(code)); toast('Kode disalin', I.check); } catch (e) { toast('Tidak bisa menyalin', I.alert); }
-  };
-}
-function disableSync() {
-  confirmBox('Matikan sinkron?', 'Tugas di HP ini tetap ada. Data di cloud tidak dihapus dan bisa dipulihkan lagi dengan kode.', 'Matikan', () => {
-    code = ''; LS.del('sk_code'); sb = null; lastPull = ''; LS.del('sk_lastpull'); lastSync = ''; LS.del('sk_lastsync');
-    render(); toast('Sinkron dimatikan');
-  }, false);
-}
-
-const toRow = t => ({ id: t.id, sync_code: code, title: t.title, notes: t.notes, due_date: t.date, start_time: t.start || null, end_time: t.end || null,
-  color: t.color, repeat_mode: t.repeat, remind: t.remind, done_dates: t.done_dates, items: t.items, checks: t.checks, deleted: !!t.deleted });
-const fromRow = r => ({ id: r.id, title: r.title, notes: r.notes || '', date: r.due_date, start: r.start_time || '', end: r.end_time || '',
-  color: r.color, repeat: r.repeat_mode, remind: r.remind, done_dates: r.done_dates || [], items: r.items || [], checks: r.checks || {},
-  deleted: !!r.deleted, updated: Date.parse(r.updated_at), dirty: false });
-
-let syncing = false, syncT;
-const syncSoon = () => { if (sb) { clearTimeout(syncT); syncT = setTimeout(() => sync(), 1200); } };
-async function sync(manual) {
-  if (!sb || syncing) return;
-  if (!navigator.onLine) { manual && toast('Sedang offline'); return; }
-  syncing = true;
-  try {
-    const dirty = tasks.filter(t => t.dirty);
-    if (dirty.length) {
-      const { error } = await sb.from('tasks').upsert(dirty.map(toRow), { onConflict: 'id' });
-      if (error) throw error;
-      dirty.forEach(t => { t.dirty = false; });
-    }
-    const { data, error } = await sb.from('tasks').select('*').eq('sync_code', code).gt('updated_at', lastPull || '1970-01-01T00:00:00Z').order('updated_at', { ascending: true }).limit(1000);
-    if (error) throw error;
-    (data || []).forEach(r => {
-      const i = tasks.findIndex(t => t.id === r.id);
-      if (i < 0) tasks.push(fromRow(r));
-      else if (!tasks[i].dirty) tasks[i] = fromRow(r);
-      if (!lastPull || r.updated_at > lastPull) lastPull = r.updated_at;
-    });
-    tasks = tasks.filter(t => !(t.deleted && !t.dirty));
-    LS.set('sk_lastpull', lastPull);
-    lastSync = new Date().toISOString(); LS.set('sk_lastsync', lastSync);
-    saveTasks(); refresh();
-    if (S.tab === 'profile') render();
-    manual && toast('Tersinkron', I.check);
-  } catch (e) {
-    manual && toast('Gagal sinkron: ' + String(e.message || e).slice(0, 70), I.alert);
-  } finally { syncing = false; }
-}
+document.addEventListener('change', e => {
+  if (e.target.id === 'impf' && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; }
+});
 
 /* ---------- pengingat (notifikasi) ---------- */
 let audioCtx;
@@ -659,6 +657,7 @@ function act(a, el) {
     case 'info': showInfo(); break;
     case 'closeov': closeEl(el.closest('.ovl')); break;
     case 'sel': selectDay(d.d); break;
+    case 'calmode': setCalMode(d.k); break;
     case 'cprev': shift(-1); break;
     case 'cnext': shift(1); break;
     case 'grip': setCollapsed(!S.collapsed); break;
@@ -685,10 +684,7 @@ function act(a, el) {
     case 'theme': prefs.theme = d.k; savePrefs(); applyTheme(); render(); break;
     case 'notif': toggleNotif(); break;
     case 'install': doInstall(); break;
-    case 'syncsetup': openSync(); break;
-    case 'showcode': showCode(); break;
-    case 'sync': sync(true); break;
-    case 'syncoff': disableSync(); break;
+    case 'export': exportData(); break;
   }
 }
 document.addEventListener('click', e => {
@@ -749,17 +745,15 @@ window.addEventListener('appinstalled', () => {
   document.querySelectorAll('.ovl.pp').forEach(closeEl);
   if (S.tab === 'profile') render();
 });
-window.addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     const td = todayS(); if (S.sel < td && S.tab === 'home' && !ovs.length) { /* biarkan pilihan user */ }
-    checkReminders(); sync();
+    checkReminders();
     navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(r => r && r.update());
     if (S.tab === 'remind' || S.tab === 'tasks') render();
   }
 });
 setInterval(() => { checkReminders(); }, 20000);
-setInterval(() => { if (sb) sync(); }, 60000);
 
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;

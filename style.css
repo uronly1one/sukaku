@@ -69,6 +69,10 @@ input,textarea,select{font:inherit;color:inherit}
 /* ===== Beranda: kalender ===== */
 .mrow{display:flex;align-items:flex-end;justify-content:space-between;padding:6px 0 12px}
 .mrow h1{font-size:28px;font-weight:800;letter-spacing:-.8px;line-height:1}
+.msub{font-size:11.5px;font-weight:600;color:var(--topmute);margin-top:5px}
+.cs{display:inline-flex;background:rgba(255,255,255,.09);border-radius:99px;padding:3px;margin:0 0 12px}
+.cs button{padding:6px 14px;border-radius:99px;font-size:12px;font-weight:700;color:var(--topmute);transition:all .25s var(--ease)}
+.cs button.on{background:#fff;color:#141518}
 .mrow h1 small{font-size:13px;font-weight:600;color:var(--topmute);margin-left:8px;letter-spacing:0}
 .mnav{display:flex;gap:8px}
 .wd,.wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
@@ -86,7 +90,7 @@ input,textarea,select{font:inherit;color:inherit}
 .grip{width:38px;height:5px;border-radius:5px;background:var(--line);margin:10px auto 6px;cursor:pointer}
 .shead{display:flex;align-items:baseline;justify-content:space-between;padding:6px 2px 12px}
 .shead h2{font-size:15px;font-weight:700}
-.shead span{font-size:12px;color:var(--mute);font-weight:600}
+.shead span{font-size:11.5px;text-align:right;color:var(--mute);font-weight:600}
 
 /* kartu tugas pastel */
 .tc{display:flex;align-items:center;gap:12px;border-radius:20px;padding:14px 14px 14px 16px;margin-bottom:10px;color:var(--cardink);

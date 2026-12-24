@@ -1,8 +1,8 @@
 /* sukaku service worker — mode offline */
-const CACHE = 'sukaku-v1.1';
+const CACHE = 'sukaku-v1.3';
 const SHELL = [
-  './', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest',
-  'supabase.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
+  './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
+  'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
 ];
 
 self.addEventListener('install', e => {
